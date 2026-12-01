@@ -142,6 +142,7 @@ pub struct Settings {
     pub kernel_path: String,
     pub profiles_root: String,
     pub close_to_tray: bool,
+    pub language: String,
     pub defaults: LaunchConfig,
 }
 
@@ -179,6 +180,7 @@ impl Default for Settings {
             kernel_path: String::new(),
             profiles_root: default_root.to_string_lossy().into_owned(),
             close_to_tray: true,
+            language: "zh-CN".into(),
             defaults: LaunchConfig {
                 platform: if cfg!(windows) {
                     "windows".into()

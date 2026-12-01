@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import { api, errText, KERNEL_RELEASES_URL, REPO_URL, type PathTarget } from "./api";
 import { historyKey } from "./history";
+import { formatMsg, i18nKey, normalizeLang, type AppLang, type MsgKey } from "./i18n";
 import Icon from "./components/Icon.vue";
 import ProfileEditor from "./components/ProfileEditor.vue";
 import ProfileTable from "./components/ProfileTable.vue";
@@ -44,6 +45,27 @@ async function loadSnapshot() {
     snap.value = await api.snapshot();
   });
 }
+
+// ---------- 语言 ----------
+const lang = computed<AppLang>(() => normalizeLang(snap.value?.settings.language));
+const t = (key: MsgKey, vars?: Record<string, string | number>) => formatMsg(lang.value, key, vars);
+
+watch(
+  lang,
+  (l) => {
+    document.documentElement.lang = l;
+    document.title = l === "en-US" ? "FP Manager" : "指纹环境管理";
+  },
+  { immediate: true },
+);
+
+async function toggleLang() {
+  const next: AppLang = lang.value === "en-US" ? "zh-CN" : "en-US";
+  const saved = await attempt(() => api.setLanguage(next));
+  if (saved && snap.value) snap.value.settings = saved;
+}
+
+provide(i18nKey, { lang, t, toggleLang });
 
 // 输入历史：编辑环境和设置里的输入框共用，删掉一条后立刻以后端返回的为准。
 provide(historyKey, {
@@ -100,7 +122,7 @@ onBeforeUnmount(() => {
 // ---------- 分组与筛选 ----------
 const profiles = computed(() => snap.value?.profiles ?? []);
 const groups = computed(() =>
-  [...new Set(profiles.value.map((p) => p.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN")),
+  [...new Set(profiles.value.map((p) => p.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang.value)),
 );
 const hasUngrouped = computed(() => groups.value.length > 0 && profiles.value.some((p) => !p.group));
 /** null 为全部，空字符串为未分组。 */
@@ -142,11 +164,11 @@ const visible = computed(() => {
   const dir = sortDir.value;
   return list.sort((a, b) => {
     if (sortKey.value === "state") {
-      return (stateRank(a.id) - stateRank(b.id)) * dir || a.name.localeCompare(b.name, "zh-CN");
+      return (stateRank(a.id) - stateRank(b.id)) * dir || a.name.localeCompare(b.name, lang.value);
     }
     if (sortKey.value === "seed") return (a.seed - b.seed) * dir;
     if (sortKey.value === "lastLaunchedAt") return ((a.lastLaunchedAt ?? 0) - (b.lastLaunchedAt ?? 0)) * dir;
-    return a.name.localeCompare(b.name, "zh-CN") * dir;
+    return a.name.localeCompare(b.name, lang.value) * dir;
   });
 });
 
@@ -159,7 +181,7 @@ function setSort(k: SortKey) {
 }
 
 const listTitle = computed(() =>
-  group.value === null ? "全部环境" : group.value === "" ? "未分组" : group.value,
+  group.value === null ? t("list.allTitle") : group.value === "" ? t("rail.ungrouped") : group.value,
 );
 
 // ---------- 内核状态 ----------
@@ -168,10 +190,10 @@ type Level = "ok" | "warn" | "error";
 const kernelState = computed<{ level: Level; text: string }>(() => {
   const s = snap.value?.settings;
   const k = rt.value?.kernel;
-  if (!s || !k) return { level: "warn", text: "检查中" };
-  if (!s.kernelPath) return { level: "error", text: "未设置" };
-  if (!k.exists) return { level: "error", text: "文件不存在" };
-  return { level: "ok", text: k.version ?? "版本未知" };
+  if (!s || !k) return { level: "warn", text: t("status.checking") };
+  if (!s.kernelPath) return { level: "error", text: t("status.unset") };
+  if (!k.exists) return { level: "error", text: t("status.missing") };
+  return { level: "ok", text: k.version ?? t("status.unknownVersion") };
 });
 
 interface Alert {
@@ -190,8 +212,8 @@ const alerts = computed<Alert[]>(() => {
     out.push({
       key: "load",
       level: "error",
-      text: `${s.loadError}。为免覆盖原文件，现在的修改都不会保存；修好或删掉这个文件后重开本程序。`,
-      actions: [{ label: "打开配置文件", run: () => reveal("config") }],
+      text: `${s.loadError}${t("alert.loadSuffix")}`,
+      actions: [{ label: t("alert.openConfig"), run: () => reveal("config") }],
     });
   }
   const hasCustomKernel = s.profiles.some((p) => p.kernelPath.trim() !== "");
@@ -199,20 +221,18 @@ const alerts = computed<Alert[]>(() => {
     out.push({
       key: "kernel",
       level: hasCustomKernel ? "warn" : "error",
-      text: hasCustomKernel
-        ? "还没设置全局内核，仅单独指定了内核的环境可启动。"
-        : "还没设置内核，环境都无法启动。请先下载 fingerprint-chromium 并在设置中选择 chrome.exe。",
+      text: hasCustomKernel ? t("alert.kernelCustomOnly") : t("alert.kernelMissingGlobal"),
       actions: [
-        { label: "下载内核", run: () => openExternal(KERNEL_RELEASES_URL) },
-        { label: "去设置", run: () => (settingsOpen.value = true) },
+        { label: t("alert.downloadKernel"), run: () => openExternal(KERNEL_RELEASES_URL) },
+        { label: t("alert.goSettings"), run: () => (settingsOpen.value = true) },
       ],
     });
   } else if (r && !r.kernel.exists) {
     out.push({
       key: "kernel",
       level: "error",
-      text: `内核文件不存在：${s.settings.kernelPath}`,
-      actions: [{ label: "去设置", run: () => (settingsOpen.value = true) }],
+      text: t("alert.kernelNotFound", { path: s.settings.kernelPath }),
+      actions: [{ label: t("alert.goSettings"), run: () => (settingsOpen.value = true) }],
     });
   }
   return out;
@@ -252,12 +272,12 @@ async function launch(p: Profile) {
   if (!wasRunning) markBusy(p.id, "launch");
   try {
     const outcome = await api.launch(p.id);
-    if (outcome === "newWindow") toast("info", `「${p.name}」已在运行但没有窗口，已让它开一个新窗口`);
+    if (outcome === "newWindow") toast("info", t("toast.newWindow", { name: p.name }));
     if (outcome === "launched") loadSnapshot();
     window.setTimeout(() => refreshRuntime(), 700);
   } catch (e) {
     clearBusy(p.id);
-    toast("error", `「${p.name}」没有启动：${errText(e)}`);
+    toast("error", t("toast.launchFailed", { name: p.name, err: errText(e) }));
   }
 }
 
@@ -288,21 +308,21 @@ async function adopt(o: OrphanDir) {
 
 function onSaved(p: Profile) {
   editing.value = null;
-  toast("info", `已保存「${p.name}」`);
+  toast("info", t("toast.saved", { name: p.name }));
   loadSnapshot();
   refreshRuntime();
 }
 
 function onDeleted() {
-  const name = editing.value?.name;
+  const name = editing.value?.name ?? "";
   editing.value = null;
-  toast("info", `已删除「${name}」`);
+  toast("info", t("toast.deleted", { name }));
   loadSnapshot();
 }
 
 function onSettingsSaved() {
   settingsOpen.value = false;
-  toast("info", "设置已保存");
+  toast("info", t("toast.settingsSaved"));
   loadSnapshot();
   refreshRuntime();
 }
@@ -318,7 +338,7 @@ async function confirmForceKill() {
   try {
     await api.forceClose(p.id);
     forceKillTarget.value = null;
-    toast("info", `已强制结束「${p.name}」的浏览器进程`);
+    toast("info", t("toast.forceKilled", { name: p.name }));
     window.setTimeout(() => refreshRuntime(), 500);
   } catch (e) {
     clearBusy(p.id);
@@ -328,29 +348,36 @@ async function confirmForceKill() {
   }
 }
 
-function showImportReport(report: ImportReport, noun: string) {
-  if (report.imported.length) toast("info", `导入了 ${report.imported.length} 个环境：${report.imported.join("、")}`);
+function showImportReport(report: ImportReport, nounKey: "toast.nounScript" | "toast.nounProfile") {
+  const sep = lang.value === "en-US" ? ", " : "、";
+  const semi = lang.value === "en-US" ? "; " : "；";
+  if (report.imported.length) {
+    toast("info", t("toast.imported", { count: report.imported.length, names: report.imported.join(sep) }));
+  }
   if (report.skipped.length === 1) {
-    toast("error", `${report.skipped[0].file} 没有导入：${report.skipped[0].reason}`);
+    toast("error", t("toast.skippedOne", { file: report.skipped[0].file, reason: report.skipped[0].reason }));
   } else if (report.skipped.length > 1) {
     const summary = report.skipped
       .slice(0, 3)
-      .map((s) => `${s.file.split(/[\\/]/).pop()}（${s.reason}）`)
-      .join("；");
-    const more = report.skipped.length > 3 ? ` 等共 ${report.skipped.length} 项` : "";
-    toast("error", `有 ${report.skipped.length} 个${noun}没有导入：${summary}${more}`);
+      .map((s) => `${s.file.split(/[\\/]/).pop()} (${s.reason})`)
+      .join(semi);
+    const more = report.skipped.length > 3 ? t("toast.skippedMore", { count: report.skipped.length }) : "";
+    toast(
+      "error",
+      t("toast.skippedMany", { count: report.skipped.length, noun: t(nounKey), summary, more }),
+    );
   }
   if (!report.imported.length && !report.skipped.length) {
-    toast("info", "备份文件里没有可导入的环境");
+    toast("info", t("toast.backupEmpty"));
   }
 }
 
 function onBackupExported(count: number) {
-  toast("info", `已导出 ${count} 个环境的配置备份`);
+  toast("info", t("toast.exported", { count }));
 }
 
 function onBackupImported(report: ImportReport) {
-  showImportReport(report, "环境");
+  showImportReport(report, "toast.nounProfile");
   loadSnapshot();
   refreshRuntime();
 }
@@ -366,13 +393,13 @@ async function rowAction(action: RowAction, p: Profile) {
   } else if (action === "copy") {
     await attempt(async () => {
       await navigator.clipboard.writeText(await api.previewCommand(p));
-      toast("info", `已复制「${p.name}」的启动命令`);
+      toast("info", t("toast.copiedCmd", { name: p.name }));
     });
   } else if (action === "openDir") {
     await attempt(() => api.openPath("profile", p.id));
   } else if (action === "shortcut") {
     const lnk = await attempt(() => api.createShortcut(p.id));
-    if (lnk) toast("info", `已创建桌面快捷方式：${lnk}`);
+    if (lnk) toast("info", t("toast.shortcutCreated", { path: lnk }));
   } else if (action === "forceClose") {
     forceKillTarget.value = p;
   }
@@ -381,13 +408,13 @@ async function rowAction(action: RowAction, p: Profile) {
 async function importBats() {
   const picked = await open({
     multiple: true,
-    title: "选择要导入的启动脚本",
-    filters: [{ name: "启动脚本", extensions: ["bat", "cmd"] }],
+    title: t("dialog.importBatsTitle"),
+    filters: [{ name: t("dialog.importBatsFilter"), extensions: ["bat", "cmd"] }],
   });
   if (!picked) return;
   const report = await attempt(() => api.importBats(Array.isArray(picked) ? picked : [picked]));
   if (!report) return;
-  showImportReport(report, "脚本");
+  showImportReport(report, "toast.nounScript");
   loadSnapshot();
   refreshRuntime();
 }
@@ -435,7 +462,7 @@ function onGlobalKey(e: KeyboardEvent) {
 
 <template>
   <div class="shell">
-    <nav class="rail" aria-label="分组与目录">
+    <nav class="rail" :aria-label="t('nav.aria')">
       <div class="brand">
         <svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
           <g fill="none" stroke="currentColor" stroke-width="30" stroke-linecap="round">
@@ -445,13 +472,13 @@ function onGlobalKey(e: KeyboardEvent) {
             <path d="M216 240c0 58 12 110 34 154" />
           </g>
         </svg>
-        <span>指纹环境</span>
+        <span>{{ t("brand.title") }}</span>
       </div>
 
       <div class="status-block">
-        <button type="button" class="status-line" title="内核设置（Ctrl+,）" @click="settingsOpen = true">
+        <button type="button" class="status-line" :title="t('status.kernelTitle')" @click="settingsOpen = true">
           <span :class="['dot', kernelState.level]" />
-          <span class="status-label">内核</span>
+          <span class="status-label">{{ t("status.kernel") }}</span>
           <span
             class="status-value"
             :class="{ mono: kernelState.level === 'ok' }"
@@ -462,10 +489,10 @@ function onGlobalKey(e: KeyboardEvent) {
         </button>
       </div>
 
-      <h2 class="rail-heading">分组</h2>
+      <h2 class="rail-heading">{{ t("rail.groups") }}</h2>
       <div class="plates">
         <button type="button" :class="['plate', { on: group === null }]" :aria-pressed="group === null" @click="group = null">
-          <span>全部</span><span class="mono">{{ countIn(null) }}</span>
+          <span>{{ t("rail.all") }}</span><span class="mono">{{ countIn(null) }}</span>
         </button>
         <button
           v-for="g in groups"
@@ -478,25 +505,35 @@ function onGlobalKey(e: KeyboardEvent) {
           <span class="plate-name">{{ g }}</span><span class="mono">{{ countIn(g) }}</span>
         </button>
         <button v-if="hasUngrouped" type="button" :class="['plate', { on: group === '' }]" :aria-pressed="group === ''" @click="group = ''">
-          <span>未分组</span><span class="mono">{{ countIn("") }}</span>
+          <span>{{ t("rail.ungrouped") }}</span><span class="mono">{{ countIn("") }}</span>
         </button>
       </div>
 
       <div class="rail-foot">
-        <h2 class="rail-heading">目录</h2>
-        <button type="button" class="rail-link" @click="reveal('kernel')"><Icon name="chip" />内核目录</button>
-        <button type="button" class="rail-link" @click="reveal('profilesRoot')"><Icon name="folder" />环境根目录</button>
-        <button type="button" class="rail-link" @click="reveal('config')"><Icon name="file" />配置文件</button>
-        <button type="button" class="rail-link settings" title="Ctrl+," @click="settingsOpen = true"><Icon name="sliders" />设置</button>
-        <button
-          v-if="snap?.appVersion"
-          type="button"
-          class="rail-ver mono"
-          title="打开 GitHub 项目主页"
-          @click="openExternal(REPO_URL)"
-        >
-          v{{ snap.appVersion }}
-        </button>
+        <h2 class="rail-heading">{{ t("rail.dirs") }}</h2>
+        <button type="button" class="rail-link" @click="reveal('kernel')"><Icon name="chip" />{{ t("rail.kernelDir") }}</button>
+        <button type="button" class="rail-link" @click="reveal('profilesRoot')"><Icon name="folder" />{{ t("rail.profilesRoot") }}</button>
+        <button type="button" class="rail-link" @click="reveal('config')"><Icon name="file" />{{ t("rail.configFile") }}</button>
+        <button type="button" class="rail-link settings" title="Ctrl+," @click="settingsOpen = true"><Icon name="sliders" />{{ t("rail.settings") }}</button>
+        <div class="rail-meta">
+          <button
+            v-if="snap?.appVersion"
+            type="button"
+            class="rail-ver mono"
+            :title="t('rail.githubTitle')"
+            @click="openExternal(REPO_URL)"
+          >
+            v{{ snap.appVersion }}
+          </button>
+          <button
+            type="button"
+            class="rail-ver mono"
+            :title="t('rail.langSwitchTitle')"
+            @click="toggleLang"
+          >
+            {{ lang === "en-US" ? "中文" : "EN" }}
+          </button>
+        </div>
       </div>
     </nav>
 
@@ -505,22 +542,22 @@ function onGlobalKey(e: KeyboardEvent) {
         <h1>{{ listTitle }}<span class="count mono">{{ visible.length }}</span></h1>
         <label class="search">
           <Icon name="search" />
-          <span class="sr-only">搜索环境</span>
+          <span class="sr-only">{{ t("search.sr") }}</span>
           <input
             ref="search"
             v-model="query"
             class="input"
             :class="{ 'has-clear': !!query }"
             type="text"
-            placeholder="搜索名称、分组、备注、种子、代理（Ctrl+F）"
+            :placeholder="t('search.placeholder')"
             @keydown.escape="onSearchEsc"
           />
           <button
             v-if="query"
             class="search-clear"
             type="button"
-            title="清除搜索（Esc）"
-            aria-label="清除搜索"
+            :title="t('search.clearTitle')"
+            :aria-label="t('search.clearAria')"
             @click="clearSearch"
           >
             <Icon name="x" :size="12" />
@@ -531,14 +568,14 @@ function onGlobalKey(e: KeyboardEvent) {
           class="btn sm running-filter"
           :class="{ on: onlyRunning }"
           :aria-pressed="onlyRunning"
-          title="只显示正在运行的环境"
+          :title="t('filter.runningTitle')"
           @click="onlyRunning = !onlyRunning"
         >
-          在用 <span class="mono">{{ runningCount }}</span>
+          {{ t("filter.running") }} <span class="mono">{{ runningCount }}</span>
         </button>
         <span class="grow" />
-        <button class="btn" type="button" @click="importBats"><Icon name="import" />导入 bat</button>
-        <button class="btn primary" type="button" title="Ctrl+N" @click="newProfile"><Icon name="plus" />新建环境</button>
+        <button class="btn" type="button" @click="importBats"><Icon name="import" />{{ t("btn.importBat") }}</button>
+        <button class="btn primary" type="button" title="Ctrl+N" @click="newProfile"><Icon name="plus" />{{ t("btn.newProfile") }}</button>
       </header>
 
       <div v-if="alerts.length || orphans.length" class="alerts">
@@ -555,27 +592,27 @@ function onGlobalKey(e: KeyboardEvent) {
           <Icon name="folder" />
           <div class="orphans">
             <div class="orphans-head">
-              <p>环境根目录里有 {{ orphans.length }} 个没登记的数据目录，登记后就能在这里启动：</p>
+              <p>{{ t("orphans.summary", { count: orphans.length }) }}</p>
               <button
                 v-if="orphans.length > 2"
                 class="btn ghost sm"
                 type="button"
                 @click="orphansExpanded = !showOrphansList"
               >
-                {{ showOrphansList ? "收起" : `展开（${orphans.length}）` }}
+                {{ showOrphansList ? t("orphans.collapse") : t("orphans.expand", { count: orphans.length }) }}
               </button>
             </div>
             <ul v-if="showOrphansList">
               <li v-for="o in orphans" :key="o.path">
                 <span class="mono" :title="o.path">{{ o.name }}</span>
-                <button class="btn sm" type="button" @click="adopt(o)">登记</button>
+                <button class="btn sm" type="button" @click="adopt(o)">{{ t("orphans.adopt") }}</button>
               </li>
             </ul>
           </div>
         </div>
       </div>
 
-      <section class="list" aria-label="环境列表">
+      <section class="list" :aria-label="t('list.aria')">
         <ProfileTable
           v-if="visible.length"
           :profiles="visible"
@@ -590,21 +627,21 @@ function onGlobalKey(e: KeyboardEvent) {
           @sort="setSort"
         />
         <div v-else-if="snap && !profiles.length" class="empty">
-          <h2>还没有环境</h2>
-          <p>新建一个，或者把原来的 .bat 启动脚本导入进来：种子、时区、语言、代理会原样带过来。</p>
+          <h2>{{ t("empty.noneTitle") }}</h2>
+          <p>{{ t("empty.noneDesc") }}</p>
           <div class="row-inline">
-            <button class="btn" type="button" @click="importBats"><Icon name="import" />导入 bat</button>
-            <button class="btn primary" type="button" @click="newProfile"><Icon name="plus" />新建环境</button>
+            <button class="btn" type="button" @click="importBats"><Icon name="import" />{{ t("btn.importBat") }}</button>
+            <button class="btn primary" type="button" @click="newProfile"><Icon name="plus" />{{ t("btn.newProfile") }}</button>
           </div>
         </div>
         <div v-else-if="snap" class="empty">
-          <h2>没有符合条件的环境</h2>
-          <p v-if="onlyRunning && !runningCount">当前没有正在运行的环境。</p>
-          <p v-else-if="query">没有匹配“{{ query }}”的环境（已搜索名称、分组、备注、种子、地区和代理）。</p>
+          <h2>{{ t("empty.filteredTitle") }}</h2>
+          <p v-if="onlyRunning && !runningCount">{{ t("empty.noRunning") }}</p>
+          <p v-else-if="query">{{ t("empty.noQuery", { query }) }}</p>
           <div class="row-inline">
-            <button v-if="onlyRunning" class="btn" type="button" @click="onlyRunning = false">显示全部状态</button>
-            <button v-if="query" class="btn" type="button" @click="query = ''">清除搜索</button>
-            <button v-if="group !== null" class="btn" type="button" @click="group = null">看全部分组</button>
+            <button v-if="onlyRunning" class="btn" type="button" @click="onlyRunning = false">{{ t("empty.showAllState") }}</button>
+            <button v-if="query" class="btn" type="button" @click="query = ''">{{ t("empty.clearSearch") }}</button>
+            <button v-if="group !== null" class="btn" type="button" @click="group = null">{{ t("empty.showAllGroups") }}</button>
           </div>
         </div>
       </section>
@@ -639,23 +676,21 @@ function onGlobalKey(e: KeyboardEvent) {
 
     <div v-if="forceKillTarget" class="confirm-scrim" @mousedown.self="forceKillTarget = null">
       <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="fk-title">
-        <h2 id="fk-title">强制结束「{{ forceKillTarget.name }}」？</h2>
-        <p class="confirm-desc">
-          将直接终止占用该数据目录的浏览器进程。浏览器不会保存未提交的表单或标签页会话，仅建议在普通关闭无效或后台卡死时使用。
-        </p>
+        <h2 id="fk-title">{{ t("fk.title", { name: forceKillTarget.name }) }}</h2>
+        <p class="confirm-desc">{{ t("fk.desc") }}</p>
         <div class="confirm-actions">
-          <button class="btn" type="button" :disabled="forceKilling" @click="forceKillTarget = null">取消</button>
+          <button class="btn" type="button" :disabled="forceKilling" @click="forceKillTarget = null">{{ t("drawer.cancel") }}</button>
           <button class="btn danger solid" type="button" :disabled="forceKilling" @click="confirmForceKill">
-            {{ forceKilling ? "正在结束…" : "强制结束进程" }}
+            {{ forceKilling ? t("fk.killing") : t("fk.confirm") }}
           </button>
         </div>
       </div>
     </div>
 
     <div class="toasts" aria-live="polite">
-      <div v-for="t in toasts" :key="t.id" :class="['toast', t.kind]" :role="t.kind === 'error' ? 'alert' : 'status'">
-        <p>{{ t.text }}</p>
-        <button class="btn ghost sm icon-only" type="button" aria-label="关闭提示" @click="dismiss(t.id)"><Icon name="x" :size="14" /></button>
+      <div v-for="tItem in toasts" :key="tItem.id" :class="['toast', tItem.kind]" :role="tItem.kind === 'error' ? 'alert' : 'status'">
+        <p>{{ tItem.text }}</p>
+        <button class="btn ghost sm icon-only" type="button" :aria-label="t('toast.closeAria')" @click="dismiss(tItem.id)"><Icon name="x" :size="14" /></button>
       </div>
     </div>
   </div>
@@ -840,9 +875,14 @@ function onGlobalKey(e: KeyboardEvent) {
   height: 36px;
 }
 
-.rail-ver {
-  align-self: flex-start;
+.rail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 2px;
+}
+
+.rail-ver {
   padding: 2px 8px;
   border: 0;
   border-radius: 3px;

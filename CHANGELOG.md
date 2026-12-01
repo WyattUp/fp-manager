@@ -5,6 +5,12 @@ All notable changes to **FP Manager** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-01
+
+### Added
+- Built-in **English / Simplified Chinese** UI language switching (instant one-click toggle in the sidebar footer and Settings drawer, persisted in `store.json`).
+- Synchronized localization for window title, system tray tooltip & menu items, desktop shortcut descriptions, and key backend error messages.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

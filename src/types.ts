@@ -32,6 +32,7 @@ export interface Settings {
   kernelPath: string;
   profilesRoot: string;
   closeToTray: boolean;
+  language: string;
   defaults: LaunchConfig;
 }
 

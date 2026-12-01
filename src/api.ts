@@ -33,6 +33,7 @@ export const api = {
   exportBackup: (path: string) => invoke<number>("export_backup", { path }),
   importBackup: (path: string) => invoke<ImportReport>("import_backup", { path }),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
+  setLanguage: (language: string) => invoke<Settings>("set_language", { language }),
   forgetHistory: (field: HistoryField, value: string) => invoke<History>("forget_history", { field, value }),
   openPath: (target: PathTarget, id?: string) => invoke<void>("open_path", { target, id }),
   openExternal: (url: string) => invoke<void>("open_external", { url }),

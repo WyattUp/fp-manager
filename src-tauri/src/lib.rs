@@ -1,9 +1,11 @@
+mod i18n;
 mod import;
 mod kernel;
 mod launch;
 mod shell;
 mod store;
 
+use i18n::Lang;
 use launch::ProfileStatus;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -32,6 +34,10 @@ fn store(app: &AppHandle) -> MutexGuard<'_, Store> {
         .store
         .lock()
         .unwrap_or_else(|e| e.into_inner())
+}
+
+fn current_lang(app: &AppHandle) -> Lang {
+    Lang::parse(&store(app).data.settings.language)
 }
 
 /// 命令里有进程扫描和文件读写，统一放到阻塞线程池，不卡界面。
@@ -129,12 +135,22 @@ fn launch_or_focus(app: &AppHandle, id: &str) -> CmdResult<LaunchOutcome> {
         let s = store(app);
         (s.data.settings.clone(), s.profile(id)?.clone())
     };
+    let lang = Lang::parse(&settings.language);
     let kernel = settings.kernel_for(&profile);
     if kernel.is_empty() {
-        return Err("还没设置内核，去设置里选内核目录里的 chrome.exe".into());
+        return Err(lang
+            .pick(
+                "还没设置内核，去设置里选内核目录里的 chrome.exe",
+                "Kernel is not configured. Select chrome.exe in Settings first.",
+            )
+            .into());
     }
     if !Path::new(&kernel).is_file() {
-        return Err(format!("内核不存在：{kernel}"));
+        return Err(if lang.is_en() {
+            format!("Kernel executable not found: {kernel}")
+        } else {
+            format!("内核不存在：{kernel}")
+        });
     }
     match launch::status_of(&profile, &kernel, &launch::scan_browsers()) {
         ProfileStatus::Running { pid } => {
@@ -149,9 +165,15 @@ fn launch_or_focus(app: &AppHandle, id: &str) -> CmdResult<LaunchOutcome> {
             return Ok(LaunchOutcome::NewWindow);
         }
         ProfileStatus::Foreign { pid, exe } => {
-            return Err(format!(
-                "数据目录正被另一个程序占用（{exe}，PID {pid}），这时启动参数不会生效。先关掉它"
-            ))
+            return Err(if lang.is_en() {
+                format!(
+                    "Data directory is in use by another executable ({exe}, PID {pid}). Close it first so launch flags take effect."
+                )
+            } else {
+                format!(
+                    "数据目录正被另一个程序占用（{exe}，PID {pid}），这时启动参数不会生效。先关掉它"
+                )
+            })
         }
         ProfileStatus::Stopped => {}
     }
@@ -201,11 +223,17 @@ fn running_info(app: &AppHandle, id: &str) -> CmdResult<(u32, String)> {
 #[tauri::command]
 async fn close_profile(app: AppHandle, id: String) -> CmdResult<()> {
     blocking(app, move |app| {
+        let lang = current_lang(app);
         let (pid, _) = running_info(app, &id)?;
         if launch::close(pid) > 0 {
             Ok(())
         } else {
-            Err("没有可关闭的窗口，浏览器可能在后台驻留或无响应；可在「更多」菜单里强制结束进程".into())
+            Err(lang
+                .pick(
+                    "没有可关闭的窗口，浏览器可能在后台驻留或无响应；可在「更多」菜单里强制结束进程",
+                    "No visible browser window to close. Use Force Kill in the More menu if the process is stuck.",
+                )
+                .into())
         }
     })
     .await
@@ -226,7 +254,8 @@ async fn force_close_profile(app: AppHandle, id: String) -> CmdResult<()> {
 async fn new_draft(app: AppHandle) -> CmdResult<Profile> {
     blocking(app, |app| {
         let s = store(app);
-        Ok(s.draft("新环境".into(), s.data.settings.defaults.clone()))
+        let lang = Lang::parse(&s.data.settings.language);
+        Ok(s.draft(lang.default_new_name().into(), s.data.settings.defaults.clone()))
     })
     .await
 }
@@ -235,8 +264,9 @@ async fn new_draft(app: AppHandle) -> CmdResult<Profile> {
 async fn clone_draft(app: AppHandle, id: String) -> CmdResult<Profile> {
     blocking(app, move |app| {
         let s = store(app);
+        let lang = Lang::parse(&s.data.settings.language);
         let src = s.profile(&id)?.clone();
-        let mut d = s.draft(format!("{} 副本", src.name), src.launch.clone());
+        let mut d = s.draft(lang.clone_name(&src.name), src.launch.clone());
         d.group = src.group;
         d.notes = src.notes;
         d.kernel_path = src.kernel_path;
@@ -333,10 +363,12 @@ async fn delete_profile(app: AppHandle, id: String, delete_data: bool) -> CmdRes
 #[tauri::command]
 async fn preview_command(app: AppHandle, profile: Profile) -> CmdResult<String> {
     blocking(app, move |app| {
-        let kernel = store(app).data.settings.kernel_for(&profile);
+        let s = store(app);
+        let lang = Lang::parse(&s.data.settings.language);
+        let kernel = s.data.settings.kernel_for(&profile);
         Ok(launch::preview(
             if kernel.is_empty() {
-                "<未设置内核>"
+                lang.preview_no_kernel()
             } else {
                 &kernel
             },
@@ -491,14 +523,21 @@ async fn import_backup(app: AppHandle, path: String) -> CmdResult<ImportReport> 
 
 #[tauri::command]
 async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings> {
-    blocking(app, move |app| {
+    let saved = blocking(app.clone(), move |app| {
+        let lang = Lang::parse(&settings.language);
         let kernel = settings.kernel_path.trim().to_string();
         if !kernel.is_empty() && !Path::new(&kernel).is_file() {
-            return Err(format!("内核文件不存在：{kernel}"));
+            return Err(if lang.is_en() {
+                format!("Kernel executable not found: {kernel}")
+            } else {
+                format!("内核文件不存在：{kernel}")
+            });
         }
         let profiles_root = settings.profiles_root.trim().to_string();
         if profiles_root.is_empty() || !Path::new(&profiles_root).is_absolute() {
-            return Err("环境根目录要填绝对路径".into());
+            return Err(lang
+                .pick("环境根目录要填绝对路径", "Profiles root must be an absolute path")
+                .into());
         }
         let defaults = settings.defaults.trimmed();
         defaults.validate("默认 ")?;
@@ -506,6 +545,7 @@ async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings
             kernel_path: kernel,
             profiles_root,
             close_to_tray: settings.close_to_tray,
+            language: lang.code().to_string(),
             defaults,
         };
         let mut s = store(app);
@@ -516,7 +556,24 @@ async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings
             Ok(data.settings.clone())
         })
     })
-    .await
+    .await?;
+    apply_shell_locale(&app);
+    Ok(saved)
+}
+
+#[tauri::command]
+async fn set_language(app: AppHandle, language: String) -> CmdResult<Settings> {
+    let saved = blocking(app.clone(), move |app| {
+        let code = Lang::parse(&language).code().to_string();
+        let mut s = store(app);
+        s.try_update(|data| {
+            data.settings.language = code;
+            Ok(data.settings.clone())
+        })
+    })
+    .await?;
+    apply_shell_locale(&app);
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -572,11 +629,11 @@ async fn open_external(url: String) -> CmdResult<()> {
 #[tauri::command]
 async fn create_shortcut(app: AppHandle, id: String) -> CmdResult<String> {
     blocking(app, move |app| {
-        let (profile, kernel) = {
+        let (profile, kernel, lang) = {
             let s = store(app);
             let p = s.profile(&id)?.clone();
             let k = s.data.settings.kernel_for(&p);
-            (p, k)
+            (p, k, Lang::parse(&s.data.settings.language))
         };
         let desktop = app.path().desktop_dir().map_err(|e| e.to_string())?;
         let lnk = desktop.join(format!("{}.lnk", shell::safe_file_name(&profile.name)));
@@ -587,7 +644,7 @@ async fn create_shortcut(app: AppHandle, id: String) -> CmdResult<String> {
             &exe,
             &format!("--launch \"{}\"", profile.id),
             icon,
-            &format!("用指纹环境管理启动「{}」", profile.name),
+            &lang.shortcut_desc(&profile.name),
         )?;
         Ok(lnk.display().to_string())
     })
@@ -604,12 +661,28 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+fn apply_shell_locale(app: &AppHandle) {
+    let lang = current_lang(app);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_title(lang.app_title());
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(lang.app_title()));
+        if let Ok(menu) = build_tray_menu(app) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
 fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let mut profiles = store(app).data.profiles.clone();
+    let (mut profiles, lang) = {
+        let s = store(app);
+        (s.data.profiles.clone(), Lang::parse(&s.data.settings.language))
+    };
     profiles.sort_by(|a, b| (&a.group, &a.name).cmp(&(&b.group, &b.name)));
     let menu = Menu::new(app)?;
     if profiles.is_empty() {
-        menu.append(&MenuItem::with_id(app, "none", "还没有环境", false, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "none", lang.tray_empty(), false, None::<&str>)?)?;
     }
     for p in &profiles {
         let label = if p.group.is_empty() {
@@ -628,8 +701,8 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         )?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "show", "打开主窗口", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "show", lang.tray_show(), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", lang.tray_quit(), true, None::<&str>)?)?;
     Ok(menu)
 }
 
@@ -656,10 +729,10 @@ fn allow_foreground_for_launch() {
 fn allow_foreground_for_launch() {}
 
 #[cfg(windows)]
-fn message_box(text: &str) {
+fn message_box(text: &str, title: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let (text, title) = (wide(text), wide("指纹环境管理"));
+    let (text, title) = (wide(text), wide(title));
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
@@ -671,8 +744,8 @@ fn message_box(text: &str) {
 }
 
 #[cfg(not(windows))]
-fn message_box(text: &str) {
-    eprintln!("指纹环境管理: {text}");
+fn message_box(text: &str, title: &str) {
+    eprintln!("{title}: {text}");
 }
 
 pub fn run() {
@@ -700,18 +773,20 @@ pub fn run() {
             let handle = app.handle().clone();
             if let Some(id) = launch_arg(&std::env::args().collect::<Vec<_>>()) {
                 // 快捷方式启动且管理器没在运行：只拉起环境，不留后台进程。
+                let lang = current_lang(&handle);
                 let code = match launch_or_focus(&handle, &id) {
                     Ok(_) => 0,
                     Err(e) => {
-                        message_box(&e);
+                        message_box(&e, lang.app_title());
                         1
                     }
                 };
                 std::process::exit(code);
             }
+            let init_lang = current_lang(&handle);
             let menu = build_tray_menu(&handle)?;
             let mut tray = TrayIconBuilder::with_id(TRAY_ID)
-                .tooltip("指纹环境管理")
+                .tooltip(init_lang.app_title())
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -737,6 +812,9 @@ pub fn run() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.set_title(init_lang.app_title());
+            }
             show_main(&handle);
             Ok(())
         })
@@ -765,6 +843,7 @@ pub fn run() {
             export_backup,
             import_backup,
             save_settings,
+            set_language,
             forget_history,
             open_path,
             open_external,

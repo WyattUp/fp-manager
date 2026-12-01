@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { historyKey } from "../history";
+import { useI18n } from "../i18n";
 import type { HistoryField } from "../types";
 import Icon from "./Icon.vue";
+
+const { t } = useI18n();
 
 // 可以直接填的单行输入框，点开能选之前保存过的值（每条后面的 × 删掉这条历史），
 // 再往下是内置的常用值。列表不按已填的内容过滤，随时能看到全部。
@@ -190,7 +193,7 @@ function onFocusOut(e: FocusEvent) {
       :class="{ open: open && rows.length > 0 }"
       type="button"
       tabindex="-1"
-      aria-label="展开历史和常用值"
+      :aria-label="t('hi.toggleAria')"
       @mousedown.prevent
       @click="toggle"
     >
@@ -208,7 +211,7 @@ function onFocusOut(e: FocusEvent) {
       >
         <template v-for="(row, i) in rows" :key="`${row.removable ? 'h' : 'p'}:${row.value}`">
           <li v-if="i === 0 || rows[i - 1].removable !== row.removable" class="hi-group" role="presentation">
-            {{ row.removable ? "历史" : "常用" }}
+            {{ row.removable ? t("hi.history") : t("hi.common") }}
           </li>
           <li
             :id="`${listId}-${i}`"
@@ -225,8 +228,8 @@ function onFocusOut(e: FocusEvent) {
               class="hi-del"
               type="button"
               tabindex="-1"
-              title="从历史里删除这一条"
-              :aria-label="`从历史里删除 ${row.value}`"
+              :title="t('hi.forgetTitle')"
+              :aria-label="t('hi.forgetAria', { value: row.value })"
               @click.stop="forget(row.value)"
             >
               <Icon name="x" :size="12" />

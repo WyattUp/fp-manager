@@ -2,6 +2,7 @@
 import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { computed, reactive, ref, watch } from "vue";
 import { api, errText, KERNEL_RELEASES_URL, REPO_URL, validHardwareConcurrency } from "../api";
+import { normalizeLang, useI18n } from "../i18n";
 import type { ImportReport, Runtime, Settings } from "../types";
 import Drawer from "./Drawer.vue";
 import Icon from "./Icon.vue";
@@ -19,9 +20,14 @@ const emit = defineEmits<{
   exported: [number];
   imported: [ImportReport];
 }>();
+const { t } = useI18n();
 
-const draft = reactive<Settings>(JSON.parse(JSON.stringify(props.initial)));
-const baseline = JSON.stringify(props.initial);
+const normalizedInit: Settings = {
+  ...JSON.parse(JSON.stringify(props.initial)),
+  language: normalizeLang(props.initial.language),
+};
+const draft = reactive<Settings>(JSON.parse(JSON.stringify(normalizedInit)));
+const baseline = JSON.stringify(normalizedInit);
 const dirty = computed(() => JSON.stringify(draft) !== baseline);
 const saving = ref(false);
 const backingUp = ref(false);
@@ -42,7 +48,7 @@ watch(
 
 async function pickKernel() {
   const file = await open({
-    filters: [{ name: "程序", extensions: ["exe"] }],
+    filters: [{ name: t("editor.pickExeFilter"), extensions: ["exe"] }],
     defaultPath: draft.kernelPath || undefined,
   });
   if (typeof file === "string") draft.kernelPath = file;
@@ -54,12 +60,12 @@ async function pickRoot() {
 }
 
 function localCheck(): string {
-  if (!draft.profilesRoot.trim()) return "环境根目录不能为空";
+  if (!draft.profilesRoot.trim()) return t("settings.rootRequired");
   if (!validHardwareConcurrency(draft.defaults.hardwareConcurrency)) {
-    return "默认 CPU 核数要在 1 到 128 之间，或留空";
+    return t("settings.defaultHcInvalid");
   }
   if (draft.defaults.startUrls.some((u) => u.trim().startsWith("-"))) {
-    return "默认启动网址不能以 - 开头；浏览器参数请填到「额外启动参数」";
+    return t("settings.defaultUrlInvalid");
   }
   return "";
 }
@@ -98,9 +104,9 @@ async function exportBackup() {
   if (backingUp.value) return;
   const date = new Date().toISOString().slice(0, 10);
   const target = await saveDialog({
-    title: "导出配置备份",
+    title: t("settings.exportDialogTitle"),
     defaultPath: `fp-manager-backup-${date}.json`,
-    filters: [{ name: "JSON 备份", extensions: ["json"] }],
+    filters: [{ name: t("settings.jsonFilter"), extensions: ["json"] }],
   });
   if (!target) return;
   backingUp.value = true;
@@ -119,8 +125,8 @@ async function importBackup() {
   if (backingUp.value) return;
   const picked = await open({
     multiple: false,
-    title: "选择配置备份文件",
-    filters: [{ name: "JSON 备份", extensions: ["json"] }],
+    title: t("settings.importDialogTitle"),
+    filters: [{ name: t("settings.jsonFilter"), extensions: ["json"] }],
   });
   if (typeof picked !== "string") return;
   backingUp.value = true;
@@ -145,102 +151,111 @@ function requestClose() {
 </script>
 
 <template>
-  <Drawer title="设置" :subtitle="configPath" @close="requestClose" @save="save">
+  <Drawer :title="t('settings.title')" :subtitle="configPath" @close="requestClose" @save="save">
     <form id="settings-form" @submit.prevent="save">
       <section class="section">
-        <h3>内核</h3>
+        <h3>{{ t("settings.kernelSection") }}</h3>
         <div class="fields">
           <div class="field wide">
-            <label for="st-kernel">内核程序</label>
+            <label for="st-kernel">{{ t("settings.kernelExe") }}</label>
             <div class="row-inline">
               <input
                 id="st-kernel"
                 v-model.trim="draft.kernelPath"
                 class="input mono"
                 spellcheck="false"
-                placeholder="例如 C:\Tools\fingerprint-chromium\chrome.exe"
+                :placeholder="t('settings.kernelPlaceholder')"
               />
-              <button class="btn" type="button" @click="pickKernel"><Icon name="file" />选择</button>
+              <button class="btn" type="button" @click="pickKernel"><Icon name="file" />{{ t("editor.pick") }}</button>
             </div>
             <p class="hint">
-              请选择从 fingerprint-chromium 解压目录中的 <span class="mono">chrome.exe</span>。本工具不内置浏览器内核。
+              {{ t("settings.kernelHintPrefix") }}<span class="mono">chrome.exe</span>{{ t("settings.kernelHintSuffix") }}
             </p>
           </div>
         </div>
         <dl v-if="kernelSaved && kernel && draft.kernelPath" class="facts">
-          <dt>版本</dt>
-          <dd class="mono">{{ kernel.exists ? kernel.version ?? "读不到版本" : "文件不存在" }}</dd>
+          <dt>{{ t("settings.version") }}</dt>
+          <dd class="mono">{{ kernel.exists ? kernel.version ?? t("settings.versionUnknown") : t("status.missing") }}</dd>
         </dl>
-        <p v-else-if="!kernelSaved" class="hint">保存后显示版本。</p>
+        <p v-else-if="!kernelSaved" class="hint">{{ t("settings.saveToShowVersion") }}</p>
         <div class="row-inline actions">
           <button class="btn" type="button" :disabled="!initial.kernelPath" @click="reveal('kernel')">
-            <Icon name="folder" />打开内核目录
+            <Icon name="folder" />{{ t("settings.openKernelDir") }}
           </button>
           <button class="btn" type="button" @click="openExternal(KERNEL_RELEASES_URL)">
-            <Icon name="shortcut" />下载 fingerprint-chromium
+            <Icon name="shortcut" />{{ t("settings.downloadKernel") }}
           </button>
         </div>
       </section>
 
       <section class="section">
-        <h3>环境数据</h3>
+        <h3>{{ t("settings.dataSection") }}</h3>
         <div class="fields">
           <div class="field wide">
-            <label for="st-root">环境根目录</label>
+            <label for="st-root">{{ t("settings.profilesRoot") }}</label>
             <div class="row-inline">
               <input id="st-root" v-model.trim="draft.profilesRoot" class="input mono" spellcheck="false" />
-              <button class="btn" type="button" @click="pickRoot"><Icon name="folder" />选择</button>
+              <button class="btn" type="button" @click="pickRoot"><Icon name="folder" />{{ t("editor.pick") }}</button>
             </div>
-            <p class="hint">新环境的数据目录默认建在这里；这里没登记的数据目录会出现在列表上方。</p>
+            <p class="hint">{{ t("settings.profilesRootHint") }}</p>
           </div>
         </div>
         <div class="row-inline actions">
           <button class="btn" type="button" :disabled="!initial.profilesRoot" @click="reveal('profilesRoot')">
-            <Icon name="folder" />打开环境根目录
+            <Icon name="folder" />{{ t("settings.openProfilesRoot") }}
           </button>
         </div>
       </section>
 
       <section class="section">
-        <h3>新环境默认值</h3>
-        <p class="hint">新建环境和登记目录时预先填好这些参数；已有环境不受影响。</p>
+        <h3>{{ t("settings.defaultsSection") }}</h3>
+        <p class="hint">{{ t("settings.defaultsHint") }}</p>
       </section>
       <LaunchFields :cfg="draft.defaults" id-prefix="def" />
 
       <section class="section">
-        <h3>窗口</h3>
-        <label class="check">
-          <input v-model="draft.closeToTray" type="checkbox" />
-          关闭窗口时缩到托盘（托盘菜单里可以直接启动环境）
-        </label>
+        <h3>{{ t("settings.windowSection") }}</h3>
+        <div class="fields">
+          <div class="field">
+            <label for="st-lang">{{ t("settings.languageLabel") }}</label>
+            <select id="st-lang" v-model="draft.language" class="select">
+              <option value="zh-CN">简体中文</option>
+              <option value="en-US">English</option>
+            </select>
+          </div>
+          <div class="field wide">
+            <label class="check">
+              <input v-model="draft.closeToTray" type="checkbox" />
+              {{ t("settings.closeToTray") }}
+            </label>
+          </div>
+        </div>
       </section>
 
       <section class="section">
-        <h3>配置备份与迁移</h3>
-        <p class="hint">
-          导出所有环境记录、默认启动参数与输入历史为 JSON（不含本机内核路径，便于换机恢复；导入时自动跳过种子或目录冲突项）。
-        </p>
+        <h3>{{ t("settings.backupSection") }}</h3>
+        <p class="hint">{{ t("settings.backupHint") }}</p>
         <div class="row-inline actions">
           <button class="btn" type="button" :disabled="backingUp" @click="exportBackup">
-            <Icon name="export" />导出配置 (JSON)
+            <Icon name="export" />{{ t("settings.exportJson") }}
           </button>
           <button class="btn" type="button" :disabled="backingUp" @click="importBackup">
-            <Icon name="import" />导入配置 (JSON)
+            <Icon name="import" />{{ t("settings.importJson") }}
           </button>
         </div>
       </section>
 
       <section class="section about">
-        <h3>关于</h3>
+        <h3>{{ t("settings.aboutSection") }}</h3>
         <dl class="facts">
-          <dt>版本</dt>
+          <dt>{{ t("settings.version") }}</dt>
           <dd class="mono">FP Manager v{{ appVersion }}</dd>
-          <dt>开源协议</dt>
+          <dt>{{ t("settings.license") }}</dt>
           <dd>MIT License</dd>
         </dl>
         <div class="row-inline actions">
           <button class="btn" type="button" @click="openExternal(REPO_URL)">
-            <Icon name="shortcut" />GitHub 项目主页
+            <Icon name="shortcut" />{{ t("settings.githubRepo") }}
           </button>
         </div>
       </section>
@@ -249,17 +264,17 @@ function requestClose() {
     <template #footer>
       <p v-if="error" class="hint error" role="alert">{{ error }}</p>
       <div class="foot-actions">
-        <button class="btn ghost" type="button" @click="reveal('config')"><Icon name="file" />打开配置文件</button>
+        <button class="btn ghost" type="button" @click="reveal('config')"><Icon name="file" />{{ t("alert.openConfig") }}</button>
         <span class="spacer" />
         <template v-if="confirmDiscard">
-          <span class="discard-text">有未保存的修改。</span>
-          <button class="btn danger" type="button" @click="emit('close')">放弃修改</button>
-          <button class="btn" type="button" @click="confirmDiscard = false">继续编辑</button>
+          <span class="discard-text">{{ t("drawer.unsaved") }}</span>
+          <button class="btn danger" type="button" @click="emit('close')">{{ t("drawer.discard") }}</button>
+          <button class="btn" type="button" @click="confirmDiscard = false">{{ t("drawer.keepEditing") }}</button>
         </template>
         <template v-else>
-          <button class="btn" type="button" @click="requestClose">取消</button>
+          <button class="btn" type="button" @click="requestClose">{{ t("drawer.cancel") }}</button>
           <button class="btn primary" type="submit" form="settings-form" :disabled="saving || !dirty">
-            {{ saving ? "正在保存…" : "保存设置" }}
+            {{ saving ? t("drawer.saving") : t("settings.saveBtn") }}
           </button>
         </template>
       </div>

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useI18n } from "../i18n";
 import type { Profile, ProfileStatus, RowAction, SortKey } from "../types";
 import Icon from "./Icon.vue";
+
+const { t } = useI18n();
 
 const props = defineProps<{
   profiles: Profile[];
@@ -35,8 +38,8 @@ function stampDate(ms: number): string {
   const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86400000);
-  if (diff === 0) return `今天 ${hm}`;
-  if (diff === 1) return `昨天 ${hm}`;
+  if (diff === 0) return t("table.today", { hm });
+  if (diff === 1) return t("table.yesterday", { hm });
   if (d.getFullYear() === now.getFullYear()) return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -139,107 +142,107 @@ onBeforeUnmount(() => closeMenu());
       <tr>
         <th class="col-status" scope="col" :aria-sort="ariaSort('state')">
           <button type="button" class="sort" @click="emit('sort', 'state')">
-            状态<span class="sort-mark" :data-dir="sortKey === 'state' ? sortDir : 0" aria-hidden="true" />
+            {{ t("table.status") }}<span class="sort-mark" :data-dir="sortKey === 'state' ? sortDir : 0" aria-hidden="true" />
           </button>
         </th>
         <th class="col-name" scope="col" :aria-sort="ariaSort('name')">
           <button type="button" class="sort" @click="emit('sort', 'name')">
-            环境<span class="sort-mark" :data-dir="sortKey === 'name' ? sortDir : 0" aria-hidden="true" />
+            {{ t("table.profile") }}<span class="sort-mark" :data-dir="sortKey === 'name' ? sortDir : 0" aria-hidden="true" />
           </button>
         </th>
         <th class="col-seed" scope="col" :aria-sort="ariaSort('seed')">
           <button type="button" class="sort" @click="emit('sort', 'seed')">
-            种子<span class="sort-mark" :data-dir="sortKey === 'seed' ? sortDir : 0" aria-hidden="true" />
+            {{ t("table.seed") }}<span class="sort-mark" :data-dir="sortKey === 'seed' ? sortDir : 0" aria-hidden="true" />
           </button>
         </th>
-        <th class="col-region" scope="col">平台 · 语言 · 时区</th>
-        <th class="col-proxy" scope="col">代理</th>
+        <th class="col-region" scope="col">{{ t("table.region") }}</th>
+        <th class="col-proxy" scope="col">{{ t("table.proxy") }}</th>
         <th class="col-last" scope="col" :aria-sort="ariaSort('lastLaunchedAt')">
           <button type="button" class="sort" @click="emit('sort', 'lastLaunchedAt')">
-            上次启动<span class="sort-mark" :data-dir="sortKey === 'lastLaunchedAt' ? sortDir : 0" aria-hidden="true" />
+            {{ t("table.lastLaunched") }}<span class="sort-mark" :data-dir="sortKey === 'lastLaunchedAt' ? sortDir : 0" aria-hidden="true" />
           </button>
         </th>
-        <th class="col-actions" scope="col"><span class="sr-only">操作</span></th>
+        <th class="col-actions" scope="col"><span class="sr-only">{{ t("table.actions") }}</span></th>
       </tr>
     </thead>
     <tbody>
       <tr v-for="p in profiles" :key="p.id" :class="['row', status(p).state]">
         <td class="col-status">
           <template v-if="status(p).state === 'running'">
-            <span class="stamp-mark">在用</span>
+            <span class="stamp-mark">{{ t("table.running") }}</span>
           </template>
           <template v-else-if="status(p).state === 'foreign'">
-            <span class="stamp-mark foreign" :title="exeOf(p)">占用</span>
+            <span class="stamp-mark foreign" :title="exeOf(p)">{{ t("table.foreign") }}</span>
           </template>
-          <span v-else class="idle">未启动</span>
+          <span v-else class="idle">{{ t("table.stopped") }}</span>
         </td>
         <td class="col-name">
           <div class="name-row">
-            <button type="button" class="name" :title="`${p.name}（点击编辑）`" @click="emit('edit', p)">{{ p.name }}</button>
+            <button type="button" class="name" :title="t('table.editTitle', { name: p.name })" @click="emit('edit', p)">{{ p.name }}</button>
             <span v-if="pidOf(p) !== null" class="pid mono">PID {{ pidOf(p) }}</span>
           </div>
           <div class="sub">
             <span v-if="p.group" class="group">{{ p.group }}</span>
-            <span v-if="p.kernelPath.trim()" class="kernel-pin" :title="`单独内核：${p.kernelPath}`">独立内核</span>
+            <span v-if="p.kernelPath.trim()" class="kernel-pin" :title="t('table.customKernelTitle', { path: p.kernelPath })">{{ t("table.customKernel") }}</span>
             <span v-if="p.notes" class="notes" :title="p.notes">{{ p.notes }}</span>
           </div>
           <p v-if="status(p).state === 'foreign'" class="foreign-why">
-            被 <span class="mono">{{ exeOf(p) }}</span> 占着，参数不会生效
+            {{ t("table.foreignWhyBefore") }}<span class="mono">{{ exeOf(p) }}</span>{{ t("table.foreignWhyAfter") }}
           </p>
         </td>
         <td class="col-seed mono">{{ p.seed }}</td>
         <td class="col-region">
           <div class="region-line">
             <span v-if="regionText(p)" class="mono">{{ regionText(p) }}</span>
-            <span v-else class="muted">平台、语言跟随本机</span>
+            <span v-else class="muted">{{ t("table.followSystemRegion") }}</span>
           </div>
           <div class="tz region-line" :title="p.timezone || undefined">
             <span v-if="p.timezone" class="mono">{{ p.timezone }}</span>
-            <span v-else class="muted">时区跟随本机</span>
+            <span v-else class="muted">{{ t("table.followSystemTz") }}</span>
           </div>
         </td>
         <td class="col-proxy" :title="p.proxy || undefined">
           <span v-if="p.proxy" class="proxy-val mono">{{ p.proxy }}</span>
-          <span v-else class="muted">直连</span>
+          <span v-else class="muted">{{ t("table.direct") }}</span>
         </td>
         <td class="col-last">
           <span v-if="p.lastLaunchedAt" class="date-stamp" :title="new Date(p.lastLaunchedAt).toLocaleString()">{{ stampDate(p.lastLaunchedAt) }}</span>
-          <span v-else class="muted">从未</span>
+          <span v-else class="muted">{{ t("table.never") }}</span>
         </td>
         <td class="col-actions">
           <div class="actions">
             <template v-if="status(p).state === 'running'">
               <button class="btn stamp sm" type="button" :disabled="!!busy[p.id]" @click="emit('launch', p)">
-                <Icon name="window" :size="14" />切换
+                <Icon name="window" :size="14" />{{ t("table.focus") }}
               </button>
               <button
                 class="btn sm icon-only"
                 type="button"
                 :disabled="!!busy[p.id]"
-                :title="busy[p.id] === 'close' ? '正在关闭…' : '关闭这个环境'"
-                :aria-label="`关闭「${p.name}」`"
+                :title="busy[p.id] === 'close' ? t('table.closing') : t('table.closeTitle')"
+                :aria-label="t('table.closeAria', { name: p.name })"
                 @click="emit('close', p)"
               >
                 <Icon name="stop" :size="14" />
               </button>
             </template>
-            <button v-else-if="status(p).state === 'foreign'" class="btn sm" type="button" disabled title="数据目录被别的程序占着">
-              <Icon name="play" :size="14" />启动
+            <button v-else-if="status(p).state === 'foreign'" class="btn sm" type="button" disabled :title="t('table.foreignBlocked')">
+              <Icon name="play" :size="14" />{{ t("table.launch") }}
             </button>
             <button v-else class="btn primary sm launch" type="button" :disabled="!!busy[p.id]" @click="emit('launch', p)">
-              <Icon name="play" :size="14" />{{ busy[p.id] === "launch" ? "启动中…" : "启动" }}
+              <Icon name="play" :size="14" />{{ busy[p.id] === "launch" ? t("table.launching") : t("table.launch") }}
             </button>
-            <button class="btn ghost sm icon-only" type="button" title="编辑" :aria-label="`编辑「${p.name}」`" @click="emit('edit', p)">
+            <button class="btn ghost sm icon-only" type="button" :title="t('table.edit')" :aria-label="t('table.editAria', { name: p.name })" @click="emit('edit', p)">
               <Icon name="edit" :size="14" />
             </button>
             <button
               :id="`more-${p.id}`"
               class="btn ghost sm icon-only"
               type="button"
-              title="更多"
+              :title="t('table.more')"
               aria-haspopup="menu"
               :aria-expanded="menuFor === p.id"
-              :aria-label="`「${p.name}」的更多操作`"
+              :aria-label="t('table.moreAria', { name: p.name })"
               @click="toggleMenu(p.id)"
             >
               <Icon name="more" :size="14" />
@@ -260,14 +263,14 @@ onBeforeUnmount(() => closeMenu());
       @keydown="onMenuKey"
       @focusout="onMenuFocusOut"
     >
-      <button role="menuitem" type="button" @click="pick('copy', menuProfile)"><Icon name="terminal" :size="14" />复制启动命令</button>
-      <button role="menuitem" type="button" @click="pick('clone', menuProfile)"><Icon name="copy" :size="14" />克隆为新环境</button>
-      <button role="menuitem" type="button" @click="pick('openDir', menuProfile)"><Icon name="folder" :size="14" />打开数据目录</button>
-      <button role="menuitem" type="button" @click="pick('shortcut', menuProfile)"><Icon name="shortcut" :size="14" />创建桌面快捷方式</button>
+      <button role="menuitem" type="button" @click="pick('copy', menuProfile)"><Icon name="terminal" :size="14" />{{ t("menu.copyCmd") }}</button>
+      <button role="menuitem" type="button" @click="pick('clone', menuProfile)"><Icon name="copy" :size="14" />{{ t("menu.clone") }}</button>
+      <button role="menuitem" type="button" @click="pick('openDir', menuProfile)"><Icon name="folder" :size="14" />{{ t("menu.openDir") }}</button>
+      <button role="menuitem" type="button" @click="pick('shortcut', menuProfile)"><Icon name="shortcut" :size="14" />{{ t("menu.shortcut") }}</button>
       <template v-if="status(menuProfile).state !== 'stopped'">
         <div class="menu-sep" role="separator" />
         <button role="menuitem" class="danger-item" type="button" @click="pick('forceClose', menuProfile)">
-          <Icon name="stop" :size="14" />强制结束进程
+          <Icon name="stop" :size="14" />{{ t("menu.forceClose") }}
         </button>
       </template>
     </div>

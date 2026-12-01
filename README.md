@@ -41,6 +41,7 @@ You might notice that Chromium already has a built-in profile switcher in the to
   - Create Windows `.lnk` desktop shortcuts invoking `fp-manager.exe --launch <profile-id>` (when the manager is closed, launches the browser directly and exits without staying resident).
   - Close to system tray with a quick-launch tray menu.
 - **Resilient Local Storage**: Atomic temp-file-then-rename writes to `store.json`; if a config file is corrupted, FP Manager enters read-only protection so your file is never overwritten.
+- **Bilingual UI (English / 简体中文)**: Switch display language in one click from the sidebar footer or Settings—automatically updating the UI, window title, and system tray menu.
 
 ## Requirements & Installation
 

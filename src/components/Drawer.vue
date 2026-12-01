@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "../i18n";
 import Icon from "./Icon.vue";
 
 defineProps<{ title: string; subtitle?: string }>();
 const emit = defineEmits<{ close: []; save: [] }>();
+const { t } = useI18n();
 
 const panel = ref<HTMLElement>();
 let previous: HTMLElement | null = null;
@@ -57,7 +59,7 @@ onBeforeUnmount(() => {
           <h2>{{ title }}</h2>
           <p v-if="subtitle" class="mono muted" :title="subtitle">{{ subtitle }}</p>
         </div>
-        <button class="btn ghost icon-only" type="button" title="关闭（Esc）" aria-label="关闭" @click="emit('close')">
+        <button class="btn ghost icon-only" type="button" :title="t('drawer.closeTitle')" :aria-label="t('drawer.closeAria')" @click="emit('close')">
           <Icon name="x" />
         </button>
       </header>
