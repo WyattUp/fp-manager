@@ -1,0 +1,515 @@
+/* 卡片目录柜：钢灰绿柜体、白卡片、红色表头线、蓝色格线、紫色印台。 */
+:root {
+  --cab: #36503f;
+  --cab-deep: #2a3f32;
+  --cab-line: #4a6555;
+  --cab-ink: #e6ede7;
+  --cab-ink-2: #b4c3b8;
+  --plate: #ece1bf;
+  --plate-frame: #b8995a;
+  --plate-ink: #2b281f;
+
+  --ground: #e7ebe6;
+  --card: #fcfcf9;
+  --sunk: #f2f4ef;
+  --ink: #1c2420;
+  --ink-2: #445049;
+  --ink-3: #5f6b64;
+  --line: #b6c0b9;
+  --rule: #cdd9e6;
+  --rule-strong: #9fb5cd;
+  --redline: #c0473e;
+  --row-hover: #f1f4f9;
+
+  --stamp: #4b4fa6;
+  --stamp-soft: #ecebf7;
+  --danger: #ac3428;
+  --danger-soft: #f9e7e4;
+  --warn: #7f5300;
+  --warn-soft: #fbf0d3;
+  --warn-line: #d9b45e;
+  --ok: #2b6b45;
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-data: "Cascadia Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace;
+
+  /* 所有状态切换：90ms 两帧，不用缓动。 */
+  --step: 90ms steps(2, end);
+
+  color-scheme: light;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--ground);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  caret-color: var(--stamp);
+}
+
+::selection {
+  background: #d6d6f2;
+  color: var(--ink);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #a9b5ad transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--stamp);
+  text-underline-offset: 3px;
+}
+
+.mono {
+  font-family: var(--font-data);
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- 按钮 ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--step), border-color var(--step), color var(--step);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--sunk);
+  border-color: #98a49c;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn.sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.btn.icon-only {
+  width: 30px;
+  padding: 0;
+}
+
+.btn.sm.icon-only {
+  width: 26px;
+}
+
+.btn.primary {
+  background: var(--cab);
+  border-color: var(--cab-deep);
+  color: #fff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--cab-deep);
+  border-color: var(--cab-deep);
+}
+
+.btn.stamp {
+  border-color: var(--stamp);
+  color: var(--stamp);
+  background: var(--card);
+}
+
+.btn.stamp:hover:not(:disabled) {
+  background: var(--stamp-soft);
+  border-color: var(--stamp);
+}
+
+.btn.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+
+.btn.danger:hover:not(:disabled),
+.btn.danger:focus-visible {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+.btn.danger.solid {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn.danger.solid:hover:not(:disabled) {
+  background: #8f2a20;
+}
+
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: rgba(28, 36, 32, 0.06);
+  border-color: transparent;
+}
+
+/* ---------- 抽屉里的表单 ---------- */
+
+.section {
+  padding-top: 20px;
+}
+
+.section > h3 {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field.wide {
+  grid-column: 1 / -1;
+}
+
+.field > label,
+.field > legend {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.flag {
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.hint.warn {
+  color: var(--warn);
+}
+
+.hint.error {
+  color: var(--danger);
+}
+
+.row-inline {
+  display: flex;
+  gap: 6px;
+}
+
+.span-all {
+  grid-column: 1 / -1;
+}
+
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.spoof {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+fieldset.spoof > legend {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+/* ---------- 输入 ---------- */
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  transition: border-color var(--step), box-shadow var(--step);
+}
+
+.textarea {
+  height: auto;
+  min-height: 64px;
+  padding: 6px 9px;
+  resize: vertical;
+}
+
+.input:hover,
+.select:hover,
+.textarea:hover {
+  border-color: #98a49c;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--stamp);
+  box-shadow: 0 0 0 2px rgba(75, 79, 166, 0.18);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: #6f7a73;
+}
+
+.input.mono,
+.textarea.mono {
+  font-family: var(--font-data);
+  font-size: 12px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--cab);
+}
+
+/* ---------- 折叠区块 ---------- */
+
+.fold {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--sunk);
+}
+
+.fold[open] {
+  background: var(--card);
+}
+
+.fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color var(--step), color var(--step);
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary:hover {
+  color: var(--ink);
+  background: rgba(28, 36, 32, 0.03);
+}
+
+.fold-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fold-title::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
+  transition: transform var(--step);
+}
+
+.fold[open] > summary .fold-title::before {
+  transform: rotate(90deg);
+}
+
+.fold[open] > summary {
+  border-bottom: 1px solid var(--rule);
+}
+
+.fold-badge {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--stamp);
+}
+
+.fold-badge.muted {
+  color: var(--ink-3);
+}
+
+.fold-body {
+  padding: 12px 10px;
+}
+
+/* ---------- 戳记：运行状态与日期 ---------- */
+
+.stamp-mark {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  outline: 1px solid currentColor;
+  outline-offset: 1.5px;
+  color: var(--stamp);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  transform: rotate(-4deg);
+  mix-blend-mode: multiply;
+  animation: stamp-in var(--step);
+}
+
+.stamp-mark.foreign {
+  color: var(--danger);
+  transform: rotate(3deg);
+}
+
+@keyframes stamp-in {
+  from {
+    transform: rotate(-4deg) scale(1.35);
+    opacity: 0.35;
+  }
+}
+
+.date-stamp {
+  font-family: var(--font-data);
+  font-size: 12px;
+  color: var(--stamp);
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 抽屉动画 ---------- */
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity var(--step);
+}
+
+.drawer-enter-active .drawer,
+.drawer-leave-active .drawer {
+  transition: transform var(--step);
+}
+
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+}
+
+.drawer-enter-from .drawer,
+.drawer-leave-to .drawer {
+  transform: translateX(24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
